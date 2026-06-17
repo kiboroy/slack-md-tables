@@ -1,63 +1,74 @@
 # slack-md-tables
 
-一个 Hermes 插件：**自动把出站 Slack 消息中的 markdown 表格转换为 Block Kit
-原生的表格块**渲染。
+A Hermes plugin that **automatically converts markdown tables in outgoing
+Slack messages into native Block Kit table blocks**.
 
-不加这个插件时，Slack gateway 走 `text` + `mrkdwn` 路径，markdown 表格
-（`|` 开头的行 + 分隔行）会被 Slack 客户端当成普通文本显示成 `| a | b |`
-这种源码。加了之后，表格段会走 Block Kit `blocks` 参数，Slack Markdown
-block 原生支持 pipe-based 表格，渲染成真正的表格。
+Without this plugin, the Slack gateway sends everything through the `text` +
+`mrkdwn` path, and markdown tables (`|` rows + separator row) end up displayed
+as raw source text like `| a | b |`. With the plugin enabled, table segments
+are routed through Block Kit's `blocks` parameter — Slack's Markdown block
+natively supports pipe-based tables and renders them as real tables.
 
-> 与 `feishu-md-tables` 是姊妹插件：解析器共享同一套 GFM 解析逻辑，
-> 输出分别针对 Slack Block Kit 和飞书 CardKit v2 做了适配。
+> Sister plugin to `feishu-md-tables`: they share the same GFM parsing
+> logic, with output adapted for Slack Block Kit and Feishu CardKit v2
+> respectively.
 
 ## What it does
 
-| 输入（markdown）                          | 输出（Slack 客户端）                                    |
-|-------------------------------------------|--------------------------------------------------------|
-| `\| a \| b \|\n\|---...\|\n\| 1 \| 2 \|`  | Markdown block，Slack 原生表格渲染                      |
-| 文本 + 表格混合                            | 同一消息中按文档顺序混合，文本段/表格段都正确          |
-| 大表（>12k chars）                         | 自动降级为 Slack 原生 `table` block                    |
-| 纯文本（无表格）                           | 透传走原 `text` + `mrkdwn` 路径，行为完全不变          |
-| 解析失败                                  | 回退原 `text` 路径，安全降级                            |
+| Input (markdown)                          | Output (Slack client)                                    |
+|-------------------------------------------|----------------------------------------------------------|
+| `\| a \| b \|\n\|---...\|\n\| 1 \| 2 \|`  | Markdown block, Slack native table rendering             |
+| Mixed text + table                        | Rendered in document order, both segments correct        |
+| Large table (> 12k chars)                 | Auto-degrade to Slack native `table` block               |
+| Plain text (no tables)                    | Pass-through to original `text` + `mrkdwn` path, unchanged |
+| Parse failure                             | Fall back to original `text` path, safe degradation      |
 
 ## Install
 
 ```bash
-# 如果你是把仓库 clone 到 ~/.hermes/plugins/ 下面
+# If you cloned the repo into ~/.hermes/plugins/
 hermes plugins enable slack-md-tables
-# 确认 ~/.hermes/config.yaml 里：
+# Confirm ~/.hermes/config.yaml has:
 #   plugins:
 #     enabled:
 #       - slack-md-tables
 ```
 
-然后重启 gateway：
+Then restart the gateway:
 
 ```bash
 hermes gateway restart
 ```
 
-**零配置** —— 无需环境变量、无需 API key。
+**Zero configuration** — no env vars, no API keys.
 
 ## How it works
 
-1. **`register(ctx)`** 启动时跑一次。注册 `slack_send_table` 工具，然后
-   对 Hermes 的**两条** Slack 发送路径打 monkey-patch：
-   - `gateway.platforms.slack.SlackAdapter.send` —— Gateway agent 响应的发送路径
-   - `tools.send_message_tool._send_slack` —— `send_message` 工具的独立发送路径
-2. **每条出站消息** 走补丁后的 `send()`：
-   - 无表格 → 调原 `send()`（零开销，行为不变）
-   - 有表格 → 解析为 `Block(text|table)` 列表，构建 Block Kit `blocks` 数组，
-     用 `chat.postMessage` 的 `blocks` 参数发送
-   - 解析失败 → 捕获异常，回退原 `send()`（安全降级）
-3. **超大表格**（超过 12,000 chars 的 Markdown block 上限）→ 降级为 Slack
-   原生 `table` block，最多 100 行（Slack 限制）。
-4. **reply_to / thread_ts** 透传；typing indicator 清理、`_bot_message_ts`
-   去重等副作用路径都和原 `send()` 一致。
+1. **`register(ctx)`** runs once at startup. It registers the
+   `slack_send_table` tool, then monkey-patches **both** Slack send
+   paths in Hermes:
+   - `gateway.platforms.slack.SlackAdapter.send` — the gateway agent
+     response path
+   - `tools.send_message_tool._send_slack` — the `send_message` tool's
+     independent send path
+2. **Each outgoing message** goes through the patched `send()`:
+   - No table → call the original `send()` (zero overhead, identical
+     behavior)
+   - Has a table → parse into a list of `Block(text|table)`, build a
+     Block Kit `blocks` array, send via `chat.postMessage`'s `blocks`
+     parameter
+   - Parse failure → catch the exception, fall back to the original
+     `send()` (safe degradation)
+3. **Oversized tables** (over the 12,000-char Markdown block limit) →
+   degrade to Slack's native `table` block, capped at 100 rows (Slack
+   limit).
+4. **`reply_to` / `thread_ts`** pass through transparently. Typing
+   indicator cleanup, `_bot_message_ts` dedup, and other side-effect
+   paths stay consistent with the original `send()`.
 
-补丁**幂等且可逆**：`hermes plugins disable slack-md-tables` + 重启
-gateway 即恢复原行为。
+The patch is **idempotent and reversible**: run
+`hermes plugins disable slack-md-tables` + restart the gateway, and
+the original behavior is restored.
 
 ## Layout
 
@@ -68,66 +79,75 @@ gateway 即恢复原行为。
 ├── parser.py              # markdown → MarkdownTable + split_into_blocks
 ├── block_builder.py       # MarkdownTable → Block Kit blocks
 ├── interceptor.py         # monkey-patch (SlackAdapter.send + _send_slack) + tool handler
-├── README.md              # this file
+├── README.md              # this file (English)
+├── README.zh.md           # 中文文档
 └── tests/
     ├── test_parser_and_builder.py    # 18 unit tests
     └── test_interceptor_e2e.py       # e2e tests against real gateway module
 ```
 
-跑测试套件：
+Run the test suite:
 
 ```bash
 cd ~/.hermes/plugins/slack-md-tables
 python3 -m unittest discover tests -v
 ```
 
-## `slack_send_table` 工具
+## `slack_send_table` tool
 
-插件同时注册一个 LLM 可以显式调用的 `slack_send_table` 工具 —— 当模型
-想主动构造 Block Kit 消息时用：
+The plugin also registers a `slack_send_table` tool that the LLM can
+call explicitly — useful when the model wants to opt into building
+Block Kit messages proactively:
 
-| 参数     | 类型    | 默认    | 说明                              |
-|----------|---------|---------|----------------------------------|
-| `content`| string  | required | 含 GFM 表格的 markdown 内容      |
+| Parameter  | Type    | Default   | Description                            |
+|------------|---------|-----------|----------------------------------------|
+| `content`  | string  | required  | Markdown content containing a GFM table |
 
-返回 JSON 信封，包含 `success` / `has_table` / `block_count` / `blocks`
-等字段。**实际发送仍走补丁后的原 `send()` 通道** —— 显式工具路径和自动
-拦截路径保持一致。
+Returns a JSON envelope with `success` / `has_table` / `block_count` /
+`blocks` fields. **The actual send still goes through the patched
+original `send()` path** — the explicit tool path and the automatic
+intercept path stay consistent.
 
 ## Slack Block Kit reference
 
-插件生成的 blocks JSON 大致长这样：
+The blocks JSON produced by the plugin looks roughly like:
 
 ```json
 [
-  {"type": "markdown", "text": "前面一段说明文字"},
+  {"type": "markdown", "text": "Some intro text."},
   {"type": "markdown", "text": "| a | b |\n|---|---|\n| 1 | 2 |"},
   {"type": "table", "rows": [...], "column_settings": [...]}
 ]
 ```
 
-正常大小的表格用 Markdown block（Slack 原生支持 pipe tables），超大表
-降级为 Table block。
+Normal-size tables use the Markdown block (Slack natively supports pipe
+tables); oversized tables degrade to the Table block.
 
-参考：
+References:
 - [Slack Markdown block](https://docs.slack.dev/reference/block-kit/blocks/markdown-block)
 - [Slack Table block](https://docs.slack.dev/reference/block-kit/blocks/table-block)
-- [Hermes plugin guide](https://hermes-agent.nousresearch.com/docs/zh-Hans/guides/build-a-hermes-plugin)
+- [Hermes plugin guide](https://hermes-agent.nousresearch.com/docs/guides/build-a-hermes-plugin)
 
 ## Caveats
 
-- **分号 `|` 转义**：表格单元格内容里的 `\|` 会被还原成 `|`（标准 GFM
-  行为）。
-- **对齐语法**：标准 GFM `:---`（左）/ `:---:`（中）/ `---:`（右）都支持。
-- **code block 内的表格**：故意**不**转换 —— 它们保持代码块内的字面文本。
-  这是 Slack markdown block 的预期行为。
-- **Slack Markdown block 字符上限**：单次 `chat.postMessage` 累计 12,000
-  chars；超过会自动按段落切分，单段仍超限时按字符切。
-- **超大表降级为 Table block**：Slack Table block 限 100 行，列不限。
-  超 100 行时只取前 100 行（不报错但会截断，注意）。
-- **Slack 平台版本兼容**：已测 `gateway/platforms/slack.py` 的
-  `SlackAdapter` 类名（HEAD Jun 2026），回退到 `SlackPlatform` 别名
-  以应对未来重命名。
+- **Pipe `|` escaping**: `\|` inside table cell content is unescaped
+  back to `|` (standard GFM behavior).
+- **Alignment syntax**: standard GFM `:---` (left), `:---:` (center),
+  `---:` (right) are all supported.
+- **Tables inside code blocks** are intentionally **not** converted —
+  they stay as literal text inside the code block. This matches
+  Slack's Markdown block behavior.
+- **Slack Markdown block character limit**: 12,000 chars per
+  `chat.postMessage` call. Oversized messages are split by paragraph;
+  single paragraphs that still exceed the limit are split by
+  character.
+- **Oversized table degradation to Table block**: Slack Table block is
+  capped at 100 rows, unlimited columns. Tables over 100 rows are
+  truncated to the first 100 rows (no error is raised — watch for
+  this).
+- **Slack platform version compatibility**: tested against
+  `SlackAdapter` in `gateway/platforms/slack.py` (HEAD Jun 2026), with
+  a fallback to the `SlackPlatform` alias for future renames.
 
 ## License
 
@@ -135,4 +155,4 @@ MIT
 
 ## Changelog
 
-发布记录在 [`CHANGELOG.md`](./CHANGELOG.md)。
+Release notes live in [`CHANGELOG.md`](./CHANGELOG.md).
