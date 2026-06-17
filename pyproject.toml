@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "slack-md-tables"
+version = "0.1.0"
+description = "Auto-convert markdown tables in Slack outgoing messages to Block Kit blocks for native table rendering."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "kibo", email = "kilimanjaro.roy@gmail.com" }]
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+# The plugin's runtime code is at the top of the repo (it isn't a normal
+# `slack_md_tables/` package — tests load it via importlib so the
+# hyphenated directory name works on disk as Hermes expects).
+py-modules = ["__init__", "interceptor", "parser", "block_builder"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*", "*Test"]
+python_functions = ["test_*"]

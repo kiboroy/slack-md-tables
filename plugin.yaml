@@ -1,0 +1,6 @@
+name: slack-md-tables
+version: 0.1.0
+description: "Auto-convert markdown tables in Slack outgoing messages to Block Kit blocks for native table rendering."
+author: kibo
+provides_tools:
+  - slack_send_table
